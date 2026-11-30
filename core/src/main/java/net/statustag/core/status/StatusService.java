@@ -42,7 +42,6 @@ public final class StatusService implements FetchHost {
   private static final long LIST_REFRESH_THROTTLE_MS = 250L;
   private static final long REQUEST_WINDOW_MS = 2L * StatusPolicy.MINUTE_MS;
   private static final int MAX_REQUESTED = 1_024;
-  static final long REFRESH_AHEAD_MS = StatusPolicy.MINUTE_MS;
 
   private final StatusSettings config;
   private final StatusStore store;
@@ -106,9 +105,6 @@ public final class StatusService implements FetchHost {
       previous[0] = current;
       if (current != null && outranks(current, source, now)) {
         return source == StatusSource.API ? current.withCheckedAt(now) : current;
-      }
-      if (source == StatusSource.API && StatusPolicy.holdsPresence(current, kind, now)) {
-        return current.withCheckedAt(now);
       }
       if (current != null && source.isLive() && current.source() == source && current.kind() == kind) {
         return current;
@@ -209,7 +205,13 @@ public final class StatusService implements FetchHost {
     }
 
     StatusEntry entry = this.store.get(uniqueId);
-    return entry != null && (entry.kind().isLabyPresence() || entry.kind() == StatusKind.PROFILE_HIDDEN);
+    if (entry == null) {
+      return false;
+    }
+    return switch (entry.kind()) {
+      case ONLINE, AWAY, BUSY, OFFLINE, INVISIBLE, PROFILE_HIDDEN -> true;
+      default -> false;
+    };
   }
 
   @Override
@@ -229,28 +231,6 @@ public final class StatusService implements FetchHost {
     if (this.labyModUsers.contains(uniqueId) && this.unlisted.remove(uniqueId) != null) {
       this.commit(uniqueId, StatusKind.PROFILE_HIDDEN, StatusSource.API, now);
     }
-  }
-
-  @Override
-  public @NotNull List<UUID> dueSoon(long now, int limit) {
-    if (limit <= 0 || !this.lookupsEnabled()) {
-      return List.of();
-    }
-
-    UUID self = this.selfId;
-    List<UUID> soon = new ArrayList<>();
-    for (UUID uniqueId : this.tabPlayers) {
-      if (uniqueId.equals(self) || !StatusPolicy.isLookupCandidate(uniqueId)) {
-        continue;
-      }
-      if (StatusPolicy.refreshesWithin(this.store.get(uniqueId), now, REFRESH_AHEAD_MS)) {
-        soon.add(uniqueId);
-        if (soon.size() >= limit) {
-          break;
-        }
-      }
-    }
-    return soon;
   }
 
   @Override

@@ -20,9 +20,10 @@ class LookupResultTest {
   }
 
   @Test
-  void offlinePlayerOnTabIsInvisible() {
-    assertEquals(StatusKind.INVISIBLE, result(200, "OFFLINE", false).interpret(true, false));
+  void preservesReportedOfflineAndInvisibleStatuses() {
+    assertEquals(StatusKind.OFFLINE, result(200, "OFFLINE", false).interpret(true, false));
     assertEquals(StatusKind.OFFLINE, result(200, "OFFLINE", false).interpret(false, false));
+    assertEquals(StatusKind.INVISIBLE, result(200, "INVISIBLE", false).interpret(true, true));
   }
 
   @Test
@@ -43,7 +44,7 @@ class LookupResultTest {
     assertNull(result(429, null, false).interpret(true, true));
     assertNull(result(500, null, false).interpret(true, true));
     assertNull(result(LookupResult.NETWORK_ERROR, null, false).interpret(true, true));
-    assertNull(result(200, "INVISIBLE", true).interpret(true, true));
+    assertNull(result(200, "PROFILE_HIDDEN", true).interpret(true, true));
   }
 
   @Test

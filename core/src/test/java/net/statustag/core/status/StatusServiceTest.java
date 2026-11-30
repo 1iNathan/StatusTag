@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import net.statustag.core.render.StatusPalette;
 import net.statustag.core.util.DebugLog;
@@ -229,47 +228,6 @@ class StatusServiceTest {
   }
 
   @Test
-  void dueSoonReturnsTabPlayersAboutToRefresh() {
-    long now = System.currentTimeMillis();
-    long refresh = StatusPolicy.refreshAfterMs(StatusKind.OFFLINE);
-    UUID soon = UUID.randomUUID();
-    UUID recent = UUID.randomUUID();
-    UUID offTab = UUID.randomUUID();
-    UUID friend = UUID.randomUUID();
-    UUID presence = UUID.randomUUID();
-    UUID self = UUID.randomUUID();
-    for (UUID id : List.of(soon, recent, friend, presence, self)) {
-      this.service.onTabAdd(id, null);
-    }
-    this.service.applySelf(self, StatusKind.ONLINE);
-    this.store.put(soon, aged(StatusKind.OFFLINE, StatusSource.API, now, refresh - 30_000L));
-    this.store.put(recent, aged(StatusKind.OFFLINE, StatusSource.API, now, refresh / 2L));
-    this.store.put(offTab, aged(StatusKind.OFFLINE, StatusSource.API, now, refresh - 30_000L));
-    this.store.put(friend, aged(StatusKind.OFFLINE, StatusSource.FRIEND, now, refresh - 30_000L));
-    this.store.put(presence, aged(StatusKind.ONLINE, StatusSource.API, now,
-        StatusPolicy.refreshAfterMs(StatusKind.ONLINE) - 30_000L));
-    this.store.put(self, aged(StatusKind.OFFLINE, StatusSource.API, now, refresh - 30_000L));
-
-    assertEquals(Set.of(soon, presence), Set.copyOf(this.service.dueSoon(now, 100)));
-    assertEquals(List.of(), this.service.dueSoon(now, 0));
-
-    this.service.refreshSuppression("blocked.example");
-    assertEquals(List.of(), this.service.dueSoon(now, 100));
-  }
-
-  @Test
-  void dueSoonStopsAtTheLimit() {
-    long now = System.currentTimeMillis();
-    long age = StatusPolicy.refreshAfterMs(StatusKind.INVISIBLE) - 30_000L;
-    for (int i = 0; i < 3; i++) {
-      UUID id = UUID.randomUUID();
-      this.service.onTabAdd(id, null);
-      this.store.put(id, aged(StatusKind.INVISIBLE, StatusSource.CACHE, now, age));
-    }
-    assertEquals(2, this.service.dueSoon(now, 2).size());
-  }
-
-  @Test
   void labyConnectLossKeepsFriendStatusUntilNormalRefresh() {
     UUID id = UUID.randomUUID();
     this.service.onTabAdd(id, null);
@@ -398,25 +356,22 @@ class StatusServiceTest {
   }
 
   @Test
-  void offlineAnswerDoesNotReplaceARecentlySeenStatus() {
+  void offlineAndInvisibleAnswersReplaceRecentPresence() {
     long now = System.currentTimeMillis();
-    UUID id = UUID.randomUUID();
-    this.service.onTabAdd(id, null);
-    this.service.applyLookup(id, StatusKind.AWAY, now);
+    long checkedAt = now + 6L * StatusPolicy.MINUTE_MS;
+    for (StatusSource source : List.of(StatusSource.API, StatusSource.CACHE)) {
+      for (StatusKind kind : List.of(StatusKind.OFFLINE, StatusKind.INVISIBLE)) {
+        UUID id = UUID.randomUUID();
+        this.service.onTabAdd(id, null);
+        this.store.put(id, aged(StatusKind.AWAY, source, now, 0L));
 
-    this.service.applyLookup(id, StatusKind.INVISIBLE, now + 120_000L);
-    assertEquals(StatusKind.AWAY, this.service.kindOf(id));
-    assertEquals(now + 120_000L, this.store.get(id).checkedAt());
-    assertEquals(now, this.store.get(id).updatedAt());
+        this.service.applyLookup(id, kind, checkedAt);
 
-    this.service.applyLookup(id, StatusKind.ONLINE, now + 240_000L);
-    assertEquals(StatusKind.ONLINE, this.service.kindOf(id));
-
-    long late = now + 240_000L + StatusPolicy.PRESENCE_HOLD_MS;
-    this.service.applyLookup(id, StatusKind.INVISIBLE, late - 1L);
-    assertEquals(StatusKind.ONLINE, this.service.kindOf(id));
-    this.service.applyLookup(id, StatusKind.INVISIBLE, late);
-    assertEquals(StatusKind.INVISIBLE, this.service.kindOf(id));
+        assertEquals(kind, this.service.kindOf(id));
+        assertEquals(new StatusEntry(kind, StatusSource.API, checkedAt, checkedAt), this.store.get(id));
+        assertTrue(this.service.isKnownLabyModUser(id));
+      }
+    }
   }
 
   @Test
@@ -444,7 +399,7 @@ class StatusServiceTest {
     assertTrue(this.service.isKnownLabyModUser(hidden));
     assertTrue(this.service.isKnownLabyModUser(busy));
     assertFalse(this.service.isKnownLabyModUser(none));
-    assertFalse(this.service.isKnownLabyModUser(invisible));
+    assertTrue(this.service.isKnownLabyModUser(invisible));
     assertFalse(this.service.isKnownLabyModUser(UUID.randomUUID()));
   }
 

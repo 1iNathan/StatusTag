@@ -33,11 +33,28 @@ class StatusPolicyTest {
   }
 
   @Test
-  void presenceRefreshesWithinMinutes() {
-    long refresh = StatusPolicy.refreshAfterMs(StatusKind.ONLINE);
-    assertFalse(StatusPolicy.needsFetch(entry(StatusKind.ONLINE, StatusSource.API, refresh - 1L), NOW));
-    assertTrue(StatusPolicy.needsFetch(entry(StatusKind.ONLINE, StatusSource.API, refresh), NOW));
-    assertTrue(refresh < StatusPolicy.HOUR_MS);
+  void recentSyncLookupStillHasToAgePastItsRefreshInterval() {
+    long refresh = 10L * StatusPolicy.MINUTE_MS;
+    assertFalse(StatusPolicy.needsFetch(entry(StatusKind.OFFLINE, StatusSource.SYNC, refresh - 1L), NOW));
+    assertTrue(StatusPolicy.needsFetch(entry(StatusKind.OFFLINE, StatusSource.SYNC, refresh), NOW));
+  }
+
+  @Test
+  void activePresenceRefreshesAfterSixMinutes() {
+    long refresh = 6L * StatusPolicy.MINUTE_MS;
+    for (StatusKind kind : new StatusKind[] {StatusKind.ONLINE, StatusKind.AWAY, StatusKind.BUSY}) {
+      assertFalse(StatusPolicy.needsFetch(entry(kind, StatusSource.API, refresh - 1L), NOW), kind.name());
+      assertTrue(StatusPolicy.needsFetch(entry(kind, StatusSource.API, refresh), NOW), kind.name());
+    }
+  }
+
+  @Test
+  void offlineInvisibleAndUnknownRefreshAfterTenMinutes() {
+    long refresh = 10L * StatusPolicy.MINUTE_MS;
+    for (StatusKind kind : new StatusKind[] {StatusKind.OFFLINE, StatusKind.INVISIBLE, StatusKind.UNKNOWN}) {
+      assertFalse(StatusPolicy.needsFetch(entry(kind, StatusSource.CACHE, refresh - 1L), NOW), kind.name());
+      assertTrue(StatusPolicy.needsFetch(entry(kind, StatusSource.CACHE, refresh), NOW), kind.name());
+    }
   }
 
   @Test
@@ -67,48 +84,6 @@ class StatusPolicyTest {
     StatusEntry sync = entry(StatusKind.AWAY, StatusSource.SYNC, StatusPolicy.MINUTE_MS);
     assertEquals(0L, sync.asCache().checkedAt());
     assertTrue(StatusPolicy.needsFetch(sync.asCache(), NOW));
-  }
-
-  @Test
-  void refreshesWithinOnlyForLookupsAboutToExpire() {
-    long ahead = StatusPolicy.MINUTE_MS;
-    long refresh = StatusPolicy.refreshAfterMs(StatusKind.OFFLINE);
-    assertTrue(StatusPolicy.refreshesWithin(entry(StatusKind.OFFLINE, StatusSource.API, refresh - 59_000L), NOW, ahead));
-    assertTrue(StatusPolicy.refreshesWithin(
-        entry(StatusKind.INVISIBLE, StatusSource.CACHE, StatusPolicy.refreshAfterMs(StatusKind.INVISIBLE) - 59_000L), NOW, ahead));
-    assertFalse(StatusPolicy.refreshesWithin(entry(StatusKind.OFFLINE, StatusSource.API, refresh - 61_000L), NOW, ahead));
-    assertFalse(StatusPolicy.refreshesWithin(entry(StatusKind.OFFLINE, StatusSource.API, refresh), NOW, ahead));
-    assertFalse(StatusPolicy.refreshesWithin(new StatusEntry(StatusKind.OFFLINE, StatusSource.CACHE, NOW, 0L), NOW, ahead));
-    assertFalse(StatusPolicy.refreshesWithin(null, NOW, ahead));
-  }
-
-  @Test
-  void refreshesWithinIgnoresLiveAndSyncButCoversPresence() {
-    long ahead = StatusPolicy.MINUTE_MS;
-    assertFalse(StatusPolicy.refreshesWithin(entry(StatusKind.OFFLINE, StatusSource.FRIEND, StatusPolicy.DAY_MS), NOW, ahead));
-    assertFalse(StatusPolicy.refreshesWithin(entry(StatusKind.BUSY, StatusSource.SELF, StatusPolicy.DAY_MS), NOW, ahead));
-    assertFalse(StatusPolicy.refreshesWithin(
-        entry(StatusKind.AWAY, StatusSource.SYNC, StatusPolicy.SYNC_FRESH_MS - 30_000L), NOW, ahead));
-    for (StatusKind kind : new StatusKind[] {StatusKind.ONLINE, StatusKind.AWAY, StatusKind.BUSY}) {
-      long refresh = StatusPolicy.refreshAfterMs(kind);
-      assertTrue(StatusPolicy.refreshesWithin(entry(kind, StatusSource.API, refresh - 30_000L), NOW, ahead));
-    }
-  }
-
-  @Test
-  void seenPresenceIsHeldAgainstAnOfflineAnswer() {
-    long hold = StatusPolicy.PRESENCE_HOLD_MS;
-    assertTrue(StatusPolicy.holdsPresence(entry(StatusKind.ONLINE, StatusSource.API, 60_000L), StatusKind.INVISIBLE, NOW));
-    assertTrue(StatusPolicy.holdsPresence(entry(StatusKind.AWAY, StatusSource.CACHE, hold - 1L), StatusKind.INVISIBLE, NOW));
-    assertFalse(StatusPolicy.holdsPresence(entry(StatusKind.BUSY, StatusSource.API, hold), StatusKind.INVISIBLE, NOW));
-    assertFalse(StatusPolicy.holdsPresence(entry(StatusKind.ONLINE, StatusSource.API, 60_000L), StatusKind.AWAY, NOW));
-    assertFalse(StatusPolicy.holdsPresence(entry(StatusKind.ONLINE, StatusSource.API, 60_000L), StatusKind.PROFILE_HIDDEN, NOW));
-    assertFalse(StatusPolicy.holdsPresence(entry(StatusKind.ONLINE, StatusSource.API, 60_000L), StatusKind.OFFLINE, NOW));
-    assertFalse(StatusPolicy.holdsPresence(entry(StatusKind.INVISIBLE, StatusSource.API, 60_000L), StatusKind.INVISIBLE, NOW));
-    assertFalse(StatusPolicy.holdsPresence(entry(StatusKind.ONLINE, StatusSource.SYNC, 60_000L), StatusKind.INVISIBLE, NOW));
-    assertFalse(StatusPolicy.holdsPresence(null, StatusKind.INVISIBLE, NOW));
-    assertTrue(StatusPolicy.refreshAfterMs(StatusKind.INVISIBLE) <= 2L * StatusPolicy.MINUTE_MS);
-    assertTrue(StatusPolicy.refreshAfterMs(StatusKind.ONLINE) <= 2L * StatusPolicy.MINUTE_MS);
   }
 
   @Test

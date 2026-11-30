@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4
+
+- StatusTag rechecks laby.net after at least 6 minutes for Online, Away and Busy, and 10 minutes for Offline and Invisible. Bulk requests include only players due for a check.
+- Offline and Invisible results from laby.net replace the last cached status as soon as they arrive.
+
 ## 1.1.3
 
 More colored dots, fewer wrong gray ones.

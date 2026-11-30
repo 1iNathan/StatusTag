@@ -1,7 +1,6 @@
 package net.statustag.core.net;
 
 import net.statustag.core.status.StatusKind;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public record LookupResult(
@@ -31,7 +30,7 @@ public record LookupResult(
 
   public @Nullable StatusKind interpret(boolean onTab, boolean knownLabyModUser) {
     return switch (this.code) {
-      case 200 -> fromPayload(this.status, this.online, onTab);
+      case 200 -> fromPayload(this.status);
       case 204 -> knownLabyModUser ? (onTab ? StatusKind.INVISIBLE : StatusKind.OFFLINE) : StatusKind.NO_LABYMOD;
       case 403 -> StatusKind.PROFILE_HIDDEN;
       case 404 -> StatusKind.NO_LABYMOD;
@@ -40,19 +39,10 @@ public record LookupResult(
     };
   }
 
-  private static @Nullable StatusKind fromPayload(@Nullable String status, boolean online, boolean onTab) {
+  private static @Nullable StatusKind fromPayload(@Nullable String status) {
     StatusKind kind = StatusKind.parse(status);
-    if (kind == null || !isLabyStatus(kind)) {
-      return null;
-    }
-
-    if (kind == StatusKind.OFFLINE && !online && onTab) {
-      return StatusKind.INVISIBLE;
-    }
-    return kind;
-  }
-
-  private static boolean isLabyStatus(@NotNull StatusKind kind) {
-    return kind.isLabyPresence() || kind == StatusKind.OFFLINE;
+    return kind != null && (kind.isLabyPresence() || kind == StatusKind.OFFLINE || kind == StatusKind.INVISIBLE)
+        ? kind
+        : null;
   }
 }

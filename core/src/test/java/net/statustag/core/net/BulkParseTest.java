@@ -48,7 +48,7 @@ class BulkParseTest {
     assertEquals(java.time.OffsetDateTime.parse("2026-11-14T08:53:06+00:00").toInstant().toEpochMilli(),
         entries.get(A).lastOnline());
     assertEquals(-1L, entries.get(B).lastOnline());
-    assertEquals(StatusKind.INVISIBLE, entries.get(B).interpret(true, true));
+    assertEquals(StatusKind.OFFLINE, entries.get(B).interpret(true, true));
     assertEquals(StatusKind.OFFLINE, entries.get(B).interpret(false, true));
     assertEquals(StatusKind.PROFILE_HIDDEN, entries.get(C).interpret(true, true));
   }

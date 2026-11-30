@@ -151,10 +151,6 @@ public final class FetchScheduler {
         return;
       }
 
-      if (bulk && batch.size() < BULK_SIZE) {
-        this.topUp(batch, now);
-      }
-
       long requestId = this.nextRequestId++;
       long dispatchGeneration = this.generation;
       this.activeRequest = requestId;
@@ -187,18 +183,6 @@ public final class FetchScheduler {
       }
     }
     return batch;
-  }
-
-  private void topUp(@NotNull List<UUID> batch, long now) {
-    Set<UUID> taken = new HashSet<>(batch);
-    for (UUID uniqueId : this.host.dueSoon(now, BULK_SIZE - batch.size())) {
-      if (batch.size() >= BULK_SIZE) {
-        return;
-      }
-      if (!this.queued.contains(uniqueId) && !this.inFlight.contains(uniqueId) && taken.add(uniqueId)) {
-        batch.add(uniqueId);
-      }
-    }
   }
 
   private @Nullable UUID poll() {
